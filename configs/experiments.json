@@ -1,0 +1,79 @@
+{
+  "name": "RASC-Fuse",
+  "modules": {
+    "SDE": "Scale-consistent Detail Enhancement",
+    "CMI": "Complementarity-guided Modality Interaction",
+    "RGR": "Reliability-guided Reconstruction"
+  },
+  "metrics": [
+    "MI",
+    "SF",
+    "CC",
+    "SCD",
+    "SSIM",
+    "VIF",
+    "Qabf"
+  ],
+  "training": {
+    "epochs": 20,
+    "warmup_epochs": 3,
+    "batch_size": 16,
+    "workers": 4,
+    "crop_size": 256,
+    "optimizer": "adamw",
+    "lr": 0.0001,
+    "seed": 45,
+    "precision": "bf16",
+    "road_fraction": 0.25,
+    "input_calibration": "off",
+    "structure_weight": 5.0,
+    "gradient_weight": 10.0,
+    "contrast_weight": 2.0,
+    "detail_weight": 1.0,
+    "reliability_floor": 0.5
+  },
+  "variants": {
+    "baseline": {
+      "SDE": false,
+      "CMI": false,
+      "DSR": false,
+      "RFL": false
+    },
+    "full": {
+      "SDE": true,
+      "CMI": true,
+      "DSR": true,
+      "RFL": true
+    },
+    "no_sde": {
+      "SDE": false,
+      "CMI": true,
+      "DSR": true,
+      "RFL": true
+    },
+    "no_cmi": {
+      "SDE": true,
+      "CMI": false,
+      "DSR": true,
+      "RFL": true
+    },
+    "no_rgr": {
+      "SDE": true,
+      "CMI": true,
+      "DSR": false,
+      "RFL": false
+    },
+    "no_dsr": {
+      "SDE": true,
+      "CMI": true,
+      "DSR": false,
+      "RFL": true
+    },
+    "no_rfl": {
+      "SDE": true,
+      "CMI": true,
+      "DSR": true,
+      "RFL": false
+    }
+  }
+}
