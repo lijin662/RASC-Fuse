@@ -11,7 +11,7 @@ class TrainOptions:
         add('--test_dataroot', default='./dataset/test')
         add('--vis_dir', default=None, help='visible/optical image subdirectory')
         add('--ir_dir', default=None, help='infrared/SAR image subdirectory')
-        add('--rmsc', choices=['on', 'off'], default='off', help='shared uncalibrated tensor input')
+        add('--rmsc', choices=['on', 'off'], default='off', help='OS optical and SAR tensor calibration')
         add('--phase', default='train', choices=['train', 'test'])
         add('--batch_size', type=int, default=2)
         add('--nThreads', type=int, default=4)

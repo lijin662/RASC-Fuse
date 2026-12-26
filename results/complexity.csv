@@ -1,0 +1,3 @@
+model,parameters,supported_operator_GFLOPs,median_ms,mean_ms,pairs_per_second_from_median
+C2RF (matched),1325073,246.790894,11.462104,11.764141,87.244014
+RASC-Fuse,1338419,248.569476,13.473033,16.407010,74.222337
