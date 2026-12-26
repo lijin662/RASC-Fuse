@@ -1,14 +1,18 @@
-# Shared-checkpoint evaluation
+# Experiment records
 
-The matched baseline is a jointly retrained C2RF fusion backbone with all three extensions disabled. Every variant uses a single checkpoint across both datasets. All variants use the same OS input calibration in the refinement stage. The evaluation uses aligned pairs without output calibration.
+| Split | Dataset | Full vs baseline | Full vs w/o SDE | Full vs w/o CMI | Full vs w/o RGR |
+|---|---|---:|---:|---:|---:|
+| Validation | RoadScene | 7/7 | 4/7 | 5/7 | 7/7 |
+| Validation | OSDataset | 7/7 | 4/7 | 4/7 | 7/7 |
+| Test | RoadScene | 7/7 | 4/7 | 5/7 | 7/7 |
+| Test | OSDataset | 7/7 | 5/7 | 5/7 | 7/7 |
 
-| Test set | Pairs | Full vs baseline | Full vs w/o SDE | Full vs w/o CMI | Full vs w/o RGR |
-|---|---:|---:|---:|---:|---:|
-| RoadScene | 23 | 7/7 | 3/7 | 4/7 | 7/7 |
-| OSDataset | 1696 | 7/7 | 1/7 | 2/7 | 7/7 |
+Counts are strict improvements in dataset means. RoadScene CMI improves SF, CC, SCD, VIF and Qabf while MI and SSIM decrease. A count does not measure effect size or significance. RoadScene has only 23 test pairs.
 
-Counts indicate strictly higher dataset means. RGR gives the most consistent gains. SDE and CMI show trade-offs, especially on optical–SAR data. Single seed (45), no significance claims. The test sets were used in previous development rounds. The current configuration was frozen before its test evaluation.
+- [Test comparison](test_comparison7.csv) and [validation comparison](val_comparison7.csv) contain means and variant-minus-baseline differences.
+- [Test contributions](test_module_contributions7.csv) and [validation contributions](val_module_contributions7.csv) use full minus the named removal. The four-metric target is descriptive.
+- [Five-model benchmark](benchmark7.csv) includes prior IFCNN, CDDFuse and SeAFusion runs with matching input fingerprints, sample counts and metric protocol. Training budgets and pretraining differ. Only the internal baseline and ablations use a controlled joint schedule.
+- [Checkpoint mapping](checkpoints.csv) links original experiment files to inference exports. All seven exports were checked for tensor equality. The full export reproduced both test means exactly across all seven metrics. Comparison tables list release hashes. [Download checksums](checksums.txt) cover both assets.
+- [Performance](complexity.csv) uses two 1 × 1 × 256 × 256 FP32 tensors, batch one, 20 warmups and 100 synchronized passes on a shared RTX 5090. Throughput is 1000 divided by median milliseconds. Supported-operation FLOPs exclude uncounted operations. Timing excludes preprocessing, I/O, color conversion and metrics.
 
-See [test comparison](test_comparison7.csv), [module contributions](test_module_contributions7.csv) and [external benchmark](benchmark7.csv). The latter reuses prior IFCNN, SeAFusion and CDDFuse evaluations with identical sample fingerprints, counts and metric protocol. Training budgets and pretraining can differ across external methods. Only the matched baseline and RASC-Fuse ablations are controlled retrainings. The no_dsr and no_rfl rows isolate the reconstruction head and training loss within RGR.
-
-The CSVs reproduce server means to six decimal places. Differences use those rounded means. The metric protocol is c2rf-gray12-v1 with seven reported metrics. The complexity table uses FP32 paired 256 × 256 inputs, batch one, 20 warmups and 100 timed passes on a shared RTX 5090. Concurrent workloads can affect latency. Only supported operations count toward FLOPs. Throughput is the reciprocal of median latency.
+The evaluation reports seven metrics from the c2rf-gray12-v1 protocol. External benchmark values are rounded to six decimal places. The ablations use full-precision server summaries. One seed was used. Earlier development used the same test sets. The final CMI constants were selected on validation and frozen for the reported test run.

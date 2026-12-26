@@ -73,6 +73,7 @@ def profile_checkpoint(checkpoint, device_name, gpu, output):
     os.environ['RASC_STAGE_REFINEMENT'] = 'both' if encoder and decoder else 'encoder' if encoder else 'decoder' if decoder else ''
     interaction = 'complementary' if any(k.startswith('fusion.Cross_ir_vi.correction.') for k in state) else 'baseline'
     device = resolve_device(device_name, gpu)
+    os.environ['RASC_FEATURE_MODE'] = 'inference'
     model = FusionModel('baseline', interaction).to(device)
     model.load_state_dict(state); model.eval()
     del saved, state
@@ -125,7 +126,7 @@ def main():
     p.add_argument('--data-root', type=Path)
     p.add_argument('--profile', action='store_true', help='Profile one checkpoint without running dataset evaluation')
     p.add_argument('--output', type=Path, default=HERE / 'outputs/evaluation')
-    p.add_argument('--report-dir', type=Path, default=HERE / 'results')
+    p.add_argument('--report-dir', type=Path, default=HERE / 'outputs/reports')
     p.add_argument('--split', choices=['val', 'test'], default='test')
     p.add_argument('--gpu', type=int, default=0)
     p.add_argument('--gpus', type=int, nargs='+', default=[0, 1])
@@ -166,7 +167,7 @@ def main():
         output = args.output.resolve() / args.split / variant
         output.mkdir(parents=True, exist_ok=True)
         records = []
-        env = dict(os.environ, OMP_NUM_THREADS='4', RASC_CCR='0', RASC_SHARED_RESIDUAL='0', RASC_JOINT_TRAIN='0')
+        env = dict(os.environ, OMP_NUM_THREADS='4', RASC_FEATURE_MODE='inference', RASC_JOINT_TRAIN='0')
         for dataset in DATASETS:
             common = ['--dataset', dataset, '--test_dataroot', str(args.data_root.resolve() / args.split),
                       '--output_dir', str(output), '--experiment', 'shared', '--device', args.device,

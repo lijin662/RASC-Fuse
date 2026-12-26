@@ -1,97 +1,107 @@
 # RASC-Fuse
 
-One shared-weight model for aligned visible–infrared RoadScene pairs and optical–SAR OSDataset pairs. Based on [C2RF](https://github.com/QinglongYan-hub/C2RF).
+RASC-Fuse combines aligned visible and infrared images from RoadScene and optical and SAR images from OSDataset. **One checkpoint runs both datasets.** The model extends the fusion backbone of [C2RF](https://github.com/QinglongYan-hub/C2RF). It assumes registered pairs.
 
-The release has three top-level directories, `model`, `configs` and `results`. Use `train.py` for training and `validate.py` for inference, evaluation and shared-weight verification.
+[Full checkpoint](https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0/RASC-Fuse.pt) · [All seven checkpoints](https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0/RASC-Fuse-suite.tar.gz) · [Test results](results/benchmark7.csv) · [Ablations](results/test_comparison7.csv)
 
-## Three functional modules
+## Run the published model
 
-| Module | Expansion | Components and location |
-|---|---|---|
-| SDE | Scale-consistent Detail Enhancement | EDR residual consistency, after the encoder |
-| CMI | Complementarity-guided Modality Interaction | CIG bounded gate corrections, inside feature fusion |
-| RGR | Reliability-guided Reconstruction | DSR image refinement after the decoder, with RFL training supervision |
-
-RFL is a loss, computed only during training. CCR and retired candidate architectures are excluded. State-dict parameter paths retain compatible encoder_refinement, decoder_refinement and Cross_ir_vi names so historical shared checkpoints can be loaded.
-
-## Environment and data
+Use a CUDA-enabled PyTorch build compatible with your GPU. The experiments ran on RTX 5090 GPUs in the `useful` environment. Replace the data path with your prepared dataset directory.
 
 ```bash
+git clone --branch v1.0.0 https://github.com/lijin662/RASC-Fuse.git
+cd RASC-Fuse
 conda activate useful
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+export DATA=/path/to/dataset
+export RELEASE=https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0
+curl -fL "$RELEASE/RASC-Fuse.pt" -o RASC-Fuse.pt
+grep '  RASC-Fuse.pt$' results/checksums.txt | sha256sum -c -
+python validate.py --checkpoint RASC-Fuse.pt --data-root "$DATA" --split test --gpu 0
 ```
 
-For RTX 5090, install the appropriate CUDA-enabled PyTorch build for your driver. The requirements include SciPy for the versioned metric implementation.
+The command evaluates both domains sequentially and saves images, per-pair metrics and the shared checkpoint record under `outputs/evaluation/test/full/`. Use `--device cpu` for CPU inference. The release contains inference weights. Optimizer and random state are excluded.
 
-Provide prepared aligned pairs using this layout. Keep data and checkpoints outside the repository.
+## Data layout
+
+Only the requested split is needed for evaluation. Each pair must have the same filename and spatial dimensions. Datasets are excluded from the repository.
 
 ```text
-/path/to/dataset/
-  train/{RoadScene,OSDataset}/{ir,vi}/
-  val/{RoadScene,OSDataset}/{ir,vi}/
-  test/{RoadScene,OSDataset}/{ir,vi}/
+dataset/
+  test/
+    RoadScene/
+      vi/      # visible
+      ir/      # infrared
+    OSDataset/
+      vi/      # optical
+      ir/      # SAR
+  val/         # same structure
+  train/       # same structure
 ```
 
-`vi` holds visible/optical images, `ir` holds infrared/SAR images. Matched files have identical names and spatial sizes. Both domains share one architecture and weight file. The validator restores the input calibration flag saved in that checkpoint. When enabled, deterministic optical/SAR calibration applies to OSDataset; RoadScene retains its visible/infrared conversion. This preprocessing uses no additional learned weights. Training mixes both domains with RoadScene sampling fraction 0.25. Data preparation and evaluation splits must be completed before running.
+| Dataset | Train | Validation | Test |
+|---|---:|---:|---:|
+| RoadScene | 176 | 22 | 23 |
+| OSDataset | 8,044 | 952 | 1,696 |
 
-## Train and ablate
+The checkpoint enables deterministic optical contrast adjustment and local SAR smoothing for OSDataset. RoadScene uses the uncalibrated inputs. Both domains then use the same luminance network and parameters.
+
+## Test results
+
+All seven metrics are higher-is-better. The baseline uses the jointly retrained C2RF fusion backbone under the same training schedule.
+
+| Dataset | Model | MI | SF | CC | SCD | SSIM | VIF | Qabf |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| RoadScene | Baseline | 2.7467 | 14.1748 | 0.5255 | 1.4603 | 0.7081 | 0.5878 | 0.5770 |
+| RoadScene | RASC-Fuse | 2.7622 | 14.6597 | 0.5688 | 1.6824 | 0.7130 | 0.6331 | 0.5980 |
+| OSDataset | Baseline | 2.3084 | 41.9050 | 0.6153 | 1.4200 | 0.5234 | 0.5745 | 0.6907 |
+| OSDataset | RASC-Fuse | 2.5651 | 42.6250 | 0.6252 | 1.5614 | 0.5364 | 0.6213 | 0.7014 |
+
+See [all five methods and evaluation notes](results/README.md). These single-seed results are exploratory. Earlier development rounds also evaluated these test sets.
+
+## Three modules
+
+| Module | Location and operation | Removal |
+|---|---|---|
+| [SDE](model/modules/sde.py) · Scale-consistent Detail Enhancement | After encoding, compare fine and coarse detail directions and weight the residual by local band energy. | no_sde |
+| [CMI](model/modules/cmi.py) · Complementarity-guided Modality Interaction | Inside fusion, adjust the two attention gates using normalized features and local activity. The final correction varies continuously with input texture. | no_cmi |
+| [RGR](model/modules/rgr.py) · Reliability-guided Reconstruction | Refine the decoded luminance and apply reliability-guided supervision during training. | no_rgr |
+
+The additional `no_dsr` and `no_rfl` experiments remove the RGR refinement and training loss separately. The loss adds no inference layer.
+
+## Reproduce all seven evaluations
 
 ```bash
-# Train the complete three-module model jointly on both datasets.
-python train.py --data-root /path/to/dataset --variant full --gpu 0
-
-# Run matched baseline and all ablations across two GPUs.
-python train.py --data-root /path/to/dataset --ablation --gpus 0 1
-
-# Inspect commands without starting training.
-python train.py --data-root /path/to/dataset --ablation --dry-run
+curl -fL "$RELEASE/RASC-Fuse-suite.tar.gz" -o RASC-Fuse-suite.tar.gz
+grep '  RASC-Fuse-suite.tar.gz$' results/checksums.txt | sha256sum -c -
+mkdir -p outputs/weights
+tar -xzf RASC-Fuse-suite.tar.gz -C outputs/weights
+(cd outputs/weights && sha256sum -c SHA256SUMS)
+python validate.py --suite-dir outputs/weights --data-root "$DATA" --split val --gpus 0 1
+python validate.py --suite-dir outputs/weights --data-root "$DATA" --split test --gpus 0 1 --plots
 ```
 
-The fixed schedule is 20 epochs, including three reconstruction epochs, batch 16, crop 256, AdamW, learning rate 1e-4, BF16 and seed 45. The comparison is a new matched training experiment, separate from the earlier selected checkpoint. Optional continuation accepts `--init-checkpoint`; use identical initialization and schedules for any continuation comparison. Without --continue-suite, the matched ablation command starts from scratch. The refinement stage continues each configuration from its corresponding first-stage checkpoint, preserving matched training exposure.
+Use `--gpus 0` for a single GPU. The archive directory `OSDataset/<variant>/latest.pt` follows the joint trainer's naming convention. Each file serves both datasets. The validator checks weights and source fingerprints and writes tables to `outputs/reports/`. Plots show up to 20 selected cases per domain with the same display scale and zoom regions. Selection favors VIF and Qabf gains and is documented in the figure manifest.
 
-The primary comparison contains baseline, full, no_sde, no_cmi and no_rgr. Internal RGR comparisons also include no_dsr and no_rfl. All configuration flags are in `configs/experiments.json`. Checkpoints are written to `outputs/train/OSDataset/<variant>/latest.pt`; the parent dataset name reflects the joint trainer entry point. The checkpoint contains both domain names.
+## Train from scratch
 
-## Validate the exact shared weights
+Run all three stages in sequence. Each variant continues from its own checkpoint. For just the main model replace `--ablation --gpus 0 1` with `--variant full --gpu 0` in each training command.
 
 ```bash
-# Evaluate one checkpoint on BOTH domains.
-python validate.py --data-root /path/to/dataset \
-  --checkpoint /path/to/joint.pt --variant full --split test --gpu 0
-
-# Evaluate the complete training suite using both GPUs and create comparison tables.
-python validate.py --data-root /path/to/dataset \
-  --suite-dir outputs/train --split val --gpus 0 1
-python validate.py --data-root /path/to/dataset \
-  --suite-dir outputs/train --split test --gpus 0 1
+python train.py --data-root "$DATA" --ablation --gpus 0 1 --output outputs/stage1
+python train.py --data-root "$DATA" --ablation --gpus 0 1 --config configs/refinement.json --continue-suite outputs/stage1 --output outputs/stage2
+python train.py --data-root "$DATA" --ablation --gpus 0 1 --config configs/detail.json --continue-suite outputs/stage2 --output outputs/stage3
+python validate.py --data-root "$DATA" --suite-dir outputs/stage3 --split val --gpus 0 1
 ```
 
-The validator infers the network configuration from checkpoint tensors and checks it against the selected variant. It rejects non-joint checkpoints, unexpected modules, changed checkpoint bytes, mismatched input fingerprints and nonfinite results. Both domain evaluations record the same SHA-256. No original experiment checkout or hardcoded server data path is needed.
+Stage 1 uses 20 epochs including three reconstruction epochs. Stage 2 refines for four epochs with optical/SAR calibration. Stage 3 adapts SDE and CMI for two epochs. The schedule uses AdamW, BF16, seed 45, batch 16, 256-pixel crops and a RoadScene sampling fraction of 0.25. Use fresh output directories for new runs.
 
-Reported metrics are MI, SF, CC, SCD, SSIM, VIF and Qabf, all higher-is-better. CSV tables contain values and raw differences from baseline. Module tables compare full against the corresponding removal. A target of four improved metrics per domain is an experimental goal, assessed using validation data. Test results are reported after configuration choices.
+The published forward pass adds fixed feature corrections selected on validation after training. SDE applies a 0.004 high-pass residual to the interaction inputs. CMI applies a texture-dependent contrast and modality correction followed by a 0.014 high-pass residual. Its confidence falls from one to zero as mean absolute horizontal input differences increase from 0.012 to 0.024. These operations introduce no additional learned weights. Use the release code together with the release weights.
 
-## Comparison figures
-
-Add `--plots` when validating a full model or suite to create up to twenty comparison panels per dataset. Pass `--baseline-output` if the baseline results are stored elsewhere. Figures use identical display ranges and crop coordinates, red ROI boxes, and local magnification. Original aspect ratios are preserved. Cases are selected by actual relative VIF and Qabf gains; mixed cases and local gains are explicitly recorded in selection_manifest.csv. Selection is disclosed and does not replace full-set evaluation.
-
-To plot existing results without recomputing inference or metrics, use `python validate.py --plot-only --data-root /path/to/dataset --output outputs/evaluation --split test`.
-
-## Matched refinement stage
-
-The first stage uses the 20-epoch schedule in configs/experiments.json. After it completes, use the same training entry for the four-epoch refinement schedule, with declared loss weights and input calibration enabled for every configuration.
+## Profile
 
 ```bash
-python train.py --data-root /path/to/dataset --ablation --gpus 0 1 --output outputs/phase1
-python train.py --data-root /path/to/dataset --ablation --gpus 0 1 \
-  --config configs/refinement.json --continue-suite outputs/phase1 --output outputs/phase2
-python validate.py --data-root /path/to/dataset --suite-dir outputs/phase2 --split val --gpus 0 1
+python validate.py --profile --checkpoint RASC-Fuse.pt --variant full --gpu 0
 ```
 
-Choose model changes using validation results. Test evaluation follows the frozen configuration. The trainer writes an initialization hash and training configuration to each provenance JSON file. Phase-two checkpoints store four continuation epochs, following twenty first-stage epochs.
-
-## Network complexity and inference latency
-
-After other GPU workloads finish, run `python validate.py --checkpoint /path/to/joint.pt --profile --variant full --gpu 0`. Repeat with the baseline checkpoint and `--variant baseline`. The report measures raw-network FP32 latency on paired 256 by 256 inputs at batch one, using twenty warmups and one hundred synchronized measurements. Profiler FLOPs include supported operators. Input preprocessing, color conversion, disk I/O and metric computation are excluded.
-
-## Results
-
-[Matched baseline, external benchmarks and ablation tables](results/README.md)
+See [measured complexity](results/complexity.csv) for supported-operation FLOPs and shared-GPU timing. Generated outputs are ignored by Git.

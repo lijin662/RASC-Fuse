@@ -30,7 +30,8 @@
     "gradient_weight": 10.0,
     "contrast_weight": 2.0,
     "detail_weight": 1.0,
-    "reliability_floor": 0.5
+    "reliability_floor": 0.5,
+    "feature_mode": "initial"
   },
   "variants": {
     "baseline": {

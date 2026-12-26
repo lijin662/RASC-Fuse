@@ -92,7 +92,7 @@ class Fusion_layer(nn.Module):
         elif interaction_type != 'baseline':
             raise ValueError('Unknown interaction_type: %s' % interaction_type)
 
-    def forward(self, ir_B, vi_B, ir_D, vi_D, ir_2, vi_2):
+    def forward(self, ir_B, vi_B, ir_D, vi_D, ir_2, vi_2, source):
         # common
         conv0_ir_B = self.conv0_ir_B(ir_B) + ir_B
         conv0_vi_B = self.conv0_vi_B(vi_B) + vi_B
@@ -110,6 +110,9 @@ class Fusion_layer(nn.Module):
         cross_att_ir, cross_att_vi = self.Cross_ir_vi(ir_2, vi_2)
         ir_crossATT = ir_2 * cross_att_ir
         vi_crossATT = vi_2 * cross_att_vi
-        ir_vi_cross = ir_crossATT + vi_crossATT
+        if hasattr(self.Cross_ir_vi, "preserve"):
+            ir_vi_cross = self.Cross_ir_vi.preserve(ir_crossATT, vi_crossATT, source)
+        else:
+            ir_vi_cross = ir_crossATT + vi_crossATT
 
         return ir_vi_B, ir_vi_D, ir_vi_cross

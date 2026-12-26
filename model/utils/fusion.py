@@ -31,16 +31,13 @@ class FusionModel(nn.Module):
             self.fusion.decoder_refinement = DecoderScaleRefinement()
 
 
-    def routing_module(self):
-        layer = self.fusion.conv1_ir_vi_D
-        return layer if hasattr(layer, 'last_routes') else None
-
     def forward(self, ir, vi):
         _, i2, ib, id_, _, v2, vb, vd = self.encoder(ir, vi)
         encoder_refinement = getattr(self.fusion, 'encoder_refinement', None)
         if encoder_refinement is not None:
             id_, vd = encoder_refinement(id_), encoder_refinement(vd)
-        base, detail, cross = self.fusion(ib, vb, id_, vd, i2, v2)
+            i2, v2 = encoder_refinement.passband(i2), encoder_refinement.passband(v2)
+        base, detail, cross = self.fusion(ib, vb, id_, vd, i2, v2, ir)
         decoded = self.decoder(base, detail, cross)
         decoder_refinement = getattr(self.fusion, 'decoder_refinement', None)
         return decoded if decoder_refinement is None else decoder_refinement(decoded)

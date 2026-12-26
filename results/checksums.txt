@@ -1,0 +1,2 @@
+f771e442687f0a450ea1ba2a15045c98e6b9aca37691eb79e08af04200102cad  RASC-Fuse-suite.tar.gz
+acccff496e0fc5c8eca96f4c27166392f0e310ff9bde7d60eb7a74f65964d367  RASC-Fuse.pt

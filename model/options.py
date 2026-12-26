@@ -51,8 +51,6 @@ class TrainOptions:
         add('--use_ema', action='store_true', help='inference only: explicitly choose saved EMA weights')
         add('--reliability_floor', type=float, default=0.5)
         add('--gradient_weight', type=float, default=10.0)
-        add('--balance_weight', type=float, default=0.01, help='soft expert usage penalty for moe only')
-        add('--save_routes', action='store_true', help='save expert weight maps during fusion inference')
         add('--fused_dir', default=None)
 
     def parse(self):

@@ -62,7 +62,7 @@ def main():
         flags = cfg['variants'][variant]
         stage = 'both' if flags['SDE'] and flags['DSR'] else 'encoder' if flags['SDE'] else 'decoder' if flags['DSR'] else ''
         env = dict(os.environ, RASC_JOINT_TRAIN='1', RASC_ROAD_FRACTION=str(train['road_fraction']),
-                   RASC_CCR='0', RASC_SHARED_RESIDUAL='0', RASC_FREEZE_BACKBONE='0',
+                   RASC_FEATURE_MODE=train['feature_mode'],
                    RASC_STAGE_REFINEMENT=stage, OMP_NUM_THREADS='4')
         command = [sys.executable, '-u', str(HERE / 'model/train_Fu.py'),
                    '--dataset', 'OSDataset', '--train_dataroot', str(args.data_root.resolve() / 'train'),

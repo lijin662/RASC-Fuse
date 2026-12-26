@@ -30,8 +30,6 @@ def main(opts):
         raise ValueError('Require batch_size >= 2 (AFF global BatchNorm), crop_size >= 32 and max_steps >= 0.')
     if opts.display_freq < 1 or opts.model_save_freq < 1:
         raise ValueError('display_freq and model_save_freq must be positive.')
-    if opts.balance_weight < 0:
-        raise ValueError('--balance_weight must be non-negative.')
     if opts.multiscale_weight < 0 or not 0 <= opts.ema_decay < 1:
         raise ValueError('Require multiscale_weight >= 0 and 0 <= ema_decay < 1.')
     if opts.use_ema:
@@ -95,7 +93,7 @@ def main(opts):
         saved = load_checkpoint(opts.resume, device)
         if saved['options'].get('precision', 'fp32') != opts.precision:
             raise ValueError('Resume requires the same --precision as the checkpoint.')
-        for key, default in [('fusion_type', 'baseline'), ('loss_type', 'baseline'), ('balance_weight', 0.01),
+        for key, default in [('fusion_type', 'baseline'), ('loss_type', 'baseline'),
                              ('multiscale_weight', 1.), ('ema_decay', 0.), ('interaction_type', 'baseline')]:
             if saved['options'].get(key, default) != getattr(opts, key):
                 raise ValueError('Resume requires the same --%s as the checkpoint.' % key)
@@ -159,7 +157,6 @@ def main(opts):
                 ema = ModelEMA(model, opts.ema_decay)
         active = ['encoder', 'decoder'] if stage == 'reconstruction' else ['fusion']
         total, count = 0., 0
-        route_totals = {}
         for step, (ir, vi, _, _, _) in enumerate(loader):
             if opts.benchmark_batches and step == 3:
                 torch.cuda.synchronize(device)
@@ -190,15 +187,6 @@ def main(opts):
                 with torch.autocast('cuda', dtype=torch.bfloat16) if use_bf16 else nullcontext():
                     fused = model(ir, vi)
                 loss, _, _, _ = fusion_loss(vi, ir, fused.float())
-                routing = model.routing_module()
-                if routing is not None:
-                    balance = routing.balance_loss
-                    if opts.fusion_type in {'moe', 'moe_freq'}:
-                        loss = loss + opts.balance_weight * balance
-                    statistics = routing.statistics()
-                    statistics['balance_loss'] = balance.detach().item()
-                    for key, value in statistics.items():
-                        route_totals[key] = route_totals.get(key, 0.) + value
             if not torch.isfinite(loss):
                 raise RuntimeError('Non-finite loss at epoch %d, batch %d' % (epoch + 1, step + 1))
             loss.backward()
@@ -243,9 +231,6 @@ def main(opts):
         temporary.replace(destination / 'latest.pt')
         if (epoch + 1) % opts.model_save_freq == 0 or epoch + 1 == opts.n_ep_Fu:
             torch.save(checkpoint, destination / ('epoch_%04d.pt' % (epoch + 1)))
-        if stage == 'fusion':
-            for name, module in [('Encoder', model.encoder), ('Decoder', model.decoder), ('Fusion_layer', model.fusion)]:
-                torch.save(module.state_dict(), destination / (name + '.pth'))
         logfile = destination / 'loss.csv'
         empty = not logfile.exists()
         with logfile.open('a', newline='') as handle:
@@ -260,16 +245,6 @@ def main(opts):
             if empty:
                 writer.writerow(['epoch', 'seconds', 'peak_allocated_gpu_gib'])
             writer.writerow([epoch + 1, elapsed, peak_gib])
-        if route_totals:
-            route_means = {key: value / count for key, value in route_totals.items()}
-            routefile = destination / 'routing.csv'
-            empty = not routefile.exists()
-            with routefile.open('a', newline='') as handle:
-                writer = csv.DictWriter(handle, fieldnames=['epoch', *route_means])
-                if empty:
-                    writer.writeheader()
-                writer.writerow({'epoch': epoch + 1, **route_means})
-            print('Expert routing: %s' % json.dumps(route_means), flush=True)
         if opts.stop_after_epoch and epoch + 1 >= opts.stop_after_epoch:
             break
     print('Training finished: %s' % (destination / 'latest.pt'), flush=True)
