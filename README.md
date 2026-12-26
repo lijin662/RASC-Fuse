@@ -2,7 +2,7 @@
 
 RASC-Fuse combines aligned visible and infrared images from RoadScene and optical and SAR images from OSDataset. **One checkpoint runs both datasets.** The model extends the fusion backbone of [C2RF](https://github.com/QinglongYan-hub/C2RF). It assumes registered pairs.
 
-[Full checkpoint](https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0/RASC-Fuse.pt) · [All seven checkpoints](https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0/RASC-Fuse-suite.tar.gz) · [Test results](results/benchmark7.csv) · [Ablations](results/test_comparison7.csv)
+[Full checkpoint](https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0/RASC-Fuse.pt) · [All seven checkpoints](https://github.com/lijin662/RASC-Fuse/releases/tag/v1.0.0) · [Test results](results/benchmark7.csv) · [Ablations](results/test_comparison7.csv)
 
 ## Run the published model
 
@@ -72,16 +72,24 @@ The additional `no_dsr` and `no_rfl` experiments remove the RGR refinement and t
 ## Reproduce all seven evaluations
 
 ```bash
-curl -fL "$RELEASE/RASC-Fuse-suite.tar.gz" -o RASC-Fuse-suite.tar.gz
-grep '  RASC-Fuse-suite.tar.gz$' results/checksums.txt | sha256sum -c -
 mkdir -p outputs/weights
-tar -xzf RASC-Fuse-suite.tar.gz -C outputs/weights
-(cd outputs/weights && sha256sum -c SHA256SUMS)
+for variant in full baseline no_sde no_cmi no_rgr no_dsr no_rfl; do
+  asset="$variant.pt"
+  if [ "$variant" = full ]; then asset=RASC-Fuse.pt; fi
+  mkdir -p "outputs/weights/OSDataset/$variant"
+  curl -fL --retry 3 "$RELEASE/$asset" -o "outputs/weights/$asset" || exit 1
+done
+(cd outputs/weights && sha256sum -c ../../results/checksums.txt) || exit 1
+for variant in full baseline no_sde no_cmi no_rgr no_dsr no_rfl; do
+  asset="$variant.pt"
+  if [ "$variant" = full ]; then asset=RASC-Fuse.pt; fi
+  mv "outputs/weights/$asset" "outputs/weights/OSDataset/$variant/latest.pt"
+done
 python validate.py --suite-dir outputs/weights --data-root "$DATA" --split val --gpus 0 1
 python validate.py --suite-dir outputs/weights --data-root "$DATA" --split test --gpus 0 1 --plots
 ```
 
-Use `--gpus 0` for a single GPU. The archive directory `OSDataset/<variant>/latest.pt` follows the joint trainer's naming convention. Each file serves both datasets. The validator checks weights and source fingerprints and writes tables to `outputs/reports/`. Plots show up to 20 selected cases per domain with the same display scale and zoom regions. Selection favors VIF and Qabf gains and is documented in the figure manifest.
+Use `--gpus 0` for a single GPU. The directory `OSDataset/<variant>/latest.pt` follows the joint trainer's naming convention. Each file serves both datasets. The validator checks weights and source fingerprints and writes tables to `outputs/reports/`. Plots show up to 20 selected cases per domain with the same display scale and zoom regions. Selection favors VIF and Qabf gains and is documented in the figure manifest.
 
 ## Train from scratch
 
