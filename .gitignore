@@ -6,3 +6,7 @@ outputs/
 *.log
 .DS_Store
 *.tar.gz
+
+!/RASC-Fuse.pt
+/data/
+/dataset/

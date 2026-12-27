@@ -4,19 +4,59 @@ RASC-Fuse combines aligned visible and infrared images from RoadScene and optica
 
 [Full checkpoint](https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0/RASC-Fuse.pt) · [All seven checkpoints](https://github.com/lijin662/RASC-Fuse/releases/tag/v1.0.0) · [Test results](results/benchmark7.csv) · [Ablations](results/test_comparison7.csv)
 
-## Run the published model
+## 客户部署 · Batch inference
 
-Use a CUDA-enabled PyTorch build compatible with your GPU. The experiments ran on RTX 5090 GPUs in the `useful` environment. Replace the data path with your prepared dataset directory.
+[下载最新源码 ZIP（含正式权重）](https://github.com/lijin662/RASC-Fuse/archive/refs/heads/main.zip) 后解压，在包含 `run.py` 的目录打开终端。也可以使用 Git 获取主分支。
 
 ```bash
-git clone --branch v1.0.0 https://github.com/lijin662/RASC-Fuse.git
+git clone https://github.com/lijin662/RASC-Fuse.git
 cd RASC-Fuse
-conda activate useful
+```
+
+### 1. 安装依赖
+
+推荐 Python 3.10。已有可用的 PyTorch 环境时可跳过创建环境。GPU 推理请先安装与显卡、驱动匹配的 [PyTorch 和 torchvision](https://pytorch.org/get-started/locally/)，然后安装项目依赖。
+
+```bash
+conda create -n rasc-fuse python=3.10 -y
+conda activate rasc-fuse
 python -m pip install -r requirements.txt
+```
+
+仓库已包含正式权重 `RASC-Fuse.pt`。安装好依赖后可离线运行。程序在加载前核对 SHA-256，仅在文件缺失时从 v1.0.0 Release 下载。若校验失败，请用上方 Full checkpoint 链接重新下载并替换根目录的权重。旧版 v1.0.0 源码不含启动脚本，请使用上方 ZIP。
+
+### 2. 放入已配准的图像
+
+只需准备一种输入。每对图像必须同名、同尺寸、空间对齐，建议用 8 位 PNG。每对使用唯一的文件主名。请先将多波段或高位深原始数据转换成可显示图像。模型不负责配准。
+
+```text
+data/
+  RoadScene/
+    vi/001.png    可见光
+    ir/001.png    红外
+  OSDataset/
+    vi/001.png    光学
+    ir/001.png    SAR
+```
+
+### 3. 按输入类型选择一条命令
+
+```bash
+python run.py RoadScene --data ./data --gpu 0
+python run.py OSDataset --data ./data --gpu 0
+```
+
+无 GPU 时使用 CPU，例如 `python run.py RoadScene --data ./data --device cpu`。已有下文的评测目录时，将 `--data` 指向 `./dataset/test`。两种输入共用同一份权重，程序自动为 OSDataset 启用光学和 SAR 校准。
+
+输出位于 `outputs/<数据集名>/shared/fused/`，文件名与输入主名一致，格式为 PNG。运行记录在 `shared/inference.json`。为避免覆盖旧结果，再次运行时请加 `--output ./run2` 指定新目录。批量推理不需要训练、消融权重或评测数据。
+
+## Evaluate both datasets
+
+Use the main branch and the bundled checkpoint. To evaluate both domains and compute metrics, prepare the split layout below and run:
+
+```bash
 export DATA=/path/to/dataset
 export RELEASE=https://github.com/lijin662/RASC-Fuse/releases/download/v1.0.0
-curl -fL "$RELEASE/RASC-Fuse.pt" -o RASC-Fuse.pt
-grep '  RASC-Fuse.pt$' results/checksums.txt | sha256sum -c -
 python validate.py --checkpoint RASC-Fuse.pt --data-root "$DATA" --split test --gpu 0
 ```
 
